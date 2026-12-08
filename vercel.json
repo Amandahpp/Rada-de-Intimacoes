@@ -1,0 +1,7 @@
+{
+  "outputDirectory": "public",
+  "regions": ["gru1"],
+  "functions": {
+    "api/*.js": { "maxDuration": 60 }
+  }
+}

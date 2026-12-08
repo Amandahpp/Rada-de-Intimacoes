@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radar de Intimações — monitoramento DJEN e DataJud</title>
+<meta name="description" content="Monitore intimações do DJEN por OAB, advogado, parte ou processo e acompanhe movimentações via DataJud. Exporte tudo em planilha Excel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{
+  --bg:#0b1220; --bg2:#0f1a2e; --card:#121f36; --card2:#172743; --line:#22355a;
+  --txt:#e8eefc; --mut:#93a4c6; --pri:#3ddc97; --pri2:#21b87a; --acc:#5b8cff; --warn:#ffb547; --err:#ff6b6b;
+  --r:16px; --sh:0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1200px 600px at 80% -10%,#1b2f57 0,transparent 60%),radial-gradient(900px 500px at -10% 10%,#0f3b33 0,transparent 55%),var(--bg);color:var(--txt);font:15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;min-height:100vh}
+a{color:var(--acc)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button,input,textarea,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- TOPO -->
+<style>
+.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(12px);background:rgba(11,18,32,.75);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:18px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.02em}
+.logo svg{width:30px;height:30px}
+.nav{display:flex;gap:4px;margin-left:24px}
+.nav button{background:none;border:0;padding:8px 14px;border-radius:10px;color:var(--mut);cursor:pointer;font-weight:600}
+.nav button.on,.nav button:hover{background:var(--card2);color:var(--txt)}
+.plano-tag{margin-left:auto;display:flex;align-items:center;gap:10px}
+.badge{padding:5px 12px;border-radius:999px;background:rgba(61,220,151,.12);color:var(--pri);font-weight:700;font-size:12px;border:1px solid rgba(61,220,151,.35)}
+.btn{border:0;border-radius:12px;padding:10px 18px;font-weight:700;cursor:pointer;transition:transform .12s,background .2s}
+.btn:active{transform:scale(.97)}
+.btn-pri{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#062619}
+.btn-sec{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+.btn-sm{padding:7px 12px;font-size:13px;border-radius:10px}
+@media(max-width:760px){.nav{display:none}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="logo">
+    <svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="14" stroke="#3ddc97" stroke-width="2.5"/><circle cx="16" cy="16" r="8" stroke="#5b8cff" stroke-width="2" opacity=".8"/><path d="M16 16 L27 9" stroke="#3ddc97" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="16" r="2.5" fill="#3ddc97"/></svg>
+    <span id="nomeProduto">Radar de Intimações</span>
+  </div>
+  <nav class="nav">
+    <button data-tab="pesquisa" class="on">Intimações</button>
+    <button data-tab="monitor">Processos monitorados</button>
+    <button data-tab="planos">Planos</button>
+  </nav>
+  <div class="plano-tag"><span class="badge" id="badgePlano">Plano Gratuito</span><button class="btn btn-pri btn-sm" data-tab="planos">Fazer upgrade</button></div>
+</div></header>
+
+<!-- HERO -->
+<style>
+.hero{padding:42px 0 18px}
+.hero h1{font-size:clamp(28px,4vw,42px);line-height:1.1;margin:0 0 10px;letter-spacing:-.03em;font-weight:800}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--pri),var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);margin:0;max-width:720px;font-size:16px}
+.fontes{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.fonte{font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;background:var(--card);border:1px solid var(--line);color:var(--mut)}
+.fonte b{color:var(--pri)}
+</style>
+<section class="hero wrap">
+  <h1>Suas intimações do <em>DJEN</em> numa planilha, em segundos.</h1>
+  <p>Pesquise por OAB, advogado, parte ou número do processo em todos os tribunais que publicam no Diário de Justiça Eletrônico Nacional. Acompanhe movimentações pelo DataJud e exporte tudo para Excel.</p>
+  <div class="fontes"><span class="fonte"><b>●</b> DJEN / CNJ — intimações</span><span class="fonte"><b>●</b> DataJud / CNJ — movimentações</span><span class="fonte"><b>●</b> TJRS · TRF4 · TRT4 · STJ e demais</span></div>
+</section>
+
+<main class="wrap" style="padding-bottom:60px">
+
+<!-- ABA PESQUISA -->
+<style>
+.grid{display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.form{padding:20px;position:sticky;top:80px}
+@media(max-width:980px){.form{position:static}}
+.form h3{margin:0 0 14px;font-size:16px}
+.f{margin-bottom:14px}
+.f label{display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.f label small{text-transform:none;letter-spacing:0;font-weight:500}
+.f input,.f textarea,.f select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none;transition:border .2s}
+.f textarea{min-height:64px;resize:vertical;font-family:"JetBrains Mono",monospace;font-size:13px}
+.f input:focus,.f textarea:focus,.f select:focus{border-color:var(--pri)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+details.mais summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:13px;margin:4px 0 14px}
+.acoes{display:flex;gap:10px}
+.acoes .btn{flex:1}
+.aviso{font-size:12px;color:var(--mut);margin-top:12px;padding:10px;border-radius:10px;background:rgba(255,181,71,.07);border:1px solid rgba(255,181,71,.25)}
+.aviso b{color:var(--warn)}
+</style>
+<section id="tab-pesquisa" class="tab">
+<div class="grid">
+  <form class="card form" id="formBusca" autocomplete="off">
+    <h3>🔍 Nova pesquisa</h3>
+    <div class="row2 f">
+      <div><label>Data início</label><input type="date" id="dIni" required></div>
+      <div><label>Data fim</label><input type="date" id="dFim" required></div>
+    </div>
+    <div class="f"><label>OABs <small id="limOab">um por linha</small></label><textarea id="oabs" placeholder="RS76762&#10;76.762/RS"></textarea></div>
+    <div class="f"><label>Nome do advogado <small>completo, com acento</small></label><input id="nomeAdv" placeholder="Nome completo"></div>
+    <details class="mais"><summary>+ Partes, processos e filtros</summary>
+      <div class="f"><label>Partes interessadas <small id="limPartes">uma por linha</small></label><textarea id="partes" placeholder="Nome da parte"></textarea></div>
+      <div class="f"><label>Processos em destaque <small>um por linha</small></label><textarea id="destaques" placeholder="5000000-00.2026.8.21.0000"></textarea></div>
+      <div class="f"><label>Processos ignorados <small>não entram na planilha</small></label><textarea id="ignorados"></textarea></div>
+      <div class="f"><label>Tribunal</label><select id="tribunal"><option value="">Todos</option><option>TJRS</option><option>TRF4</option><option>TRT4</option><option>TJSC</option><option>TJPR</option><option>STJ</option><option>TST</option></select></div>
+    </details>
+    <div class="acoes">
+      <button class="btn btn-pri" type="submit" id="btnBuscar">Pesquisar</button>
+      <button class="btn btn-sec" type="button" id="btnSalvar" title="Salvar estes dados para a próxima vez">Salvar perfil</button>
+    </div>
+    <div class="aviso"><b>Atenção:</b> ferramenta de apoio. Confira sempre a intimação no DJEN oficial antes de contar prazo. Intimações pessoais pelo sistema do tribunal (ex.: eproc) e pelo Domicílio Judicial Eletrônico não aparecem aqui.</div>
+  </form>
+
+<!-- RESULTADOS -->
+<style>
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+@media(max-width:640px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{padding:16px}
+.kpi span{font-size:12px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.kpi b{display:block;font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+.kpi.verde b{color:var(--pri)} .kpi.azul b{color:var(--acc)} .kpi.amar b{color:var(--warn)}
+.res{padding:16px}
+.res-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.res-top input{flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;outline:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chip{font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--bg);cursor:pointer;color:var(--mut)}
+.chip.on{background:rgba(91,140,255,.15);border-color:var(--acc);color:var(--txt)}
+.lista{display:flex;flex-direction:column;gap:8px}
+.it{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden;transition:border .2s}
+.it:hover{border-color:#2f4878}
+.it.dest{border-color:rgba(255,181,71,.6);box-shadow:inset 3px 0 0 var(--warn)}
+.it.lida{opacity:.55}
+.it-h{display:grid;grid-template-columns:22px 92px 70px 1fr auto;gap:12px;align-items:center;padding:12px 14px;cursor:pointer}
+@media(max-width:700px){.it-h{grid-template-columns:22px 1fr auto}.it-h .dt,.it-h .tr{display:none}}
+.it-h input{width:17px;height:17px;accent-color:var(--pri)}
+.dt{font-size:13px;color:var(--mut);font-weight:600}
+.tr{font-size:11px;font-weight:800;padding:3px 8px;border-radius:6px;background:rgba(61,220,151,.12);color:var(--pri);text-align:center}
+.pr{min-width:0}
+.pr b{font-family:"JetBrains Mono",monospace;font-size:13px}
+.pr div{font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tp{font-size:11px;font-weight:700;color:var(--acc);text-transform:uppercase}
+.it-b{display:none;padding:0 14px 14px 48px;font-size:13.5px;color:#c9d4ee}
+.it.open .it-b{display:block}
+.it-b .meta{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:8px}
+.it-b .tx{white-space:pre-wrap;max-height:340px;overflow:auto;background:var(--card);border-radius:10px;padding:12px;border:1px solid var(--line)}
+.vazio{text-align:center;padding:50px 20px;color:var(--mut)}
+.vazio svg{width:64px;opacity:.5;margin-bottom:8px}
+.load{display:flex;align-items:center;gap:10px;justify-content:center;padding:40px;color:var(--mut)}
+.spin{width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--pri);border-radius:50%;animation:g 0.8s linear infinite}
+@keyframes g{to{transform:rotate(360deg)}}
+.erro{padding:12px 14px;border-radius:10px;background:rgba(255,107,107,.1);border:1px solid rgba(255,107,107,.35);color:#ffc2c2;font-size:13px;margin-bottom:10px}
+</style>
+  <div>
+    <div class="kpis">
+      <div class="card kpi verde"><span>Intimações</span><b id="kTotal">0</b></div>
+      <div class="card kpi azul"><span>Processos</span><b id="kProc">0</b></div>
+      <div class="card kpi"><span>Tribunais</span><b id="kTrib">0</b></div>
+      <div class="card kpi amar"><span>Em destaque</span><b id="kDest">0</b></div>
+    </div>
+    <div class="card res">
+      <div class="res-top">
+        <input id="filtro" placeholder="Filtrar por processo, parte, órgão, texto…">
+        <button class="btn btn-sec btn-sm" id="btnOcultar">Ocultar lidas</button>
+        <button class="btn btn-pri btn-sm" id="btnExcel">⬇ Planilha Excel</button>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div id="erros"></div>
+      <div class="lista" id="lista">
+        <div class="vazio"><svg viewBox="0 0 64 64" fill="none" stroke="#93a4c6" stroke-width="2"><rect x="10" y="8" width="44" height="50" rx="6"/><path d="M20 22h24M20 32h24M20 42h14"/></svg><div>Faça uma pesquisa para ver as intimações.</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ABA MONITOR -->
+<style>
+.mon-add{display:grid;grid-template-columns:1fr 140px 1fr auto;gap:10px;padding:16px;margin-bottom:16px}
+@media(max-width:760px){.mon-add{grid-template-columns:1fr}}
+.mon-add input,.mon-add select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+.proc{padding:16px;margin-bottom:10px}
+.proc-h{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.proc-h b{font-family:"JetBrains Mono",monospace}
+.proc-h .apelido{color:var(--mut);font-size:13px}
+.proc-h .sp{flex:1}
+.movs{margin:12px 0 0;padding:0;list-style:none;border-left:2px solid var(--line);margin-left:6px}
+.movs li{padding:4px 0 4px 14px;position:relative;font-size:13px}
+.movs li::before{content:"";position:absolute;left:-6px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--line)}
+.movs li:first-child::before{background:var(--pri)}
+.movs li span{color:var(--mut);font-family:"JetBrains Mono",monospace;font-size:12px;margin-right:8px}
+.sub{color:var(--mut);font-size:12.5px;margin-top:6px}
+</style>
+<section id="tab-monitor" class="tab" hidden>
+  <div class="card mon-add">
+    <input id="mNum" placeholder="Número CNJ (20 dígitos)">
+    <select id="mTrib"><option value="tjrs">TJRS</option><option value="trf4">TRF4</option><option value="trt4">TRT4</option><option value="tjsc">TJSC</option><option value="tjpr">TJPR</option><option value="stj">STJ</option><option value="tst">TST</option></select>
+    <input id="mApelido" placeholder="Apelido (ex.: Cliente — Execução Banco X)">
+    <button class="btn btn-pri" id="mAdd">Adicionar</button>
+  </div>
+  <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center">
+    <button class="btn btn-sec btn-sm" id="mAtualizar">↻ Atualizar todos</button>
+    <button class="btn btn-pri btn-sm" id="mExcel">⬇ Planilha de movimentações</button>
+    <span class="sub" id="mLimite"></span>
+  </div>
+  <div id="mLista"></div>
+  <p class="sub">Movimentações vêm da API Pública do DataJud (CNJ), que pode ter atraso de alguns dias em relação ao sistema do tribunal. Processos em segredo de justiça não aparecem.</p>
+</section>
+
+<!-- ABA PLANOS -->
+<style>
+.planos{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:900px){.planos{grid-template-columns:1fr}}
+.pl{padding:24px;display:flex;flex-direction:column;gap:10px}
+.pl.top{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri),var(--sh)}
+.pl h3{margin:0;font-size:18px}
+.pl .pc{font-size:28px;font-weight:800;letter-spacing:-.02em}
+.pl ul{margin:6px 0 14px;padding-left:18px;color:var(--mut);flex:1}
+.pl li{margin:5px 0}
+.ativar{display:flex;gap:10px;margin-top:20px;padding:16px;flex-wrap:wrap;align-items:center}
+.ativar input{flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+</style>
+<section id="tab-planos" class="tab" hidden>
+  <div class="planos" id="planos"></div>
+  <div class="card ativar">
+    <strong>Já contratou?</strong>
+    <input id="codigo" placeholder="Código de ativação">
+    <button class="btn btn-pri" id="btnAtivar">Ativar plano</button>
+    <span class="sub" id="ativarMsg"></span>
+  </div>
+</section>
+</main>
+
+<!-- RODAPÉ / TOAST -->
+<style>
+footer{border-top:1px solid var(--line);padding:24px 0;color:var(--mut);font-size:13px}
+footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(120px);background:var(--card2);border:1px solid var(--line);padding:12px 18px;border-radius:12px;box-shadow:var(--sh);transition:transform .3s;z-index:50;font-weight:600}
+.toast.show{transform:translateX(-50%) translateY(0)}
+</style>
+<footer><div class="wrap">
+  <span>Dados públicos do CNJ (DJEN e DataJud). Não substitui a conferência no sistema oficial.</span>
+  <span id="rodapeContato"></span>
+</div></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+const C = window.RADAR_CONFIG;
+const $ = (s) => document.querySelector(s);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('radar_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('radar_' + k, JSON.stringify(v)); } catch {} },
+};
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2800); }
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtData = (s) => { if (!s) return ''; const m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : s; };
+const so = (s) => String(s || '').replace(/\D/g, '');
+const linhas = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
+const iso = (d) => d.toISOString().slice(0, 10);
+
+// ---------- Plano ----------
+let planoId = LS.get('plano', 'gratuito');
+const plano = () => C.planos[planoId] || C.planos.gratuito;
+function aplicarPlano() {
+  $('#badgePlano').textContent = 'Plano ' + plano().nome;
+  $('#limOab').textContent = `até ${plano().oabsMax} · um por linha`;
+  $('#limPartes').textContent = `até ${plano().partesMax} · uma por linha`;
+  $('#mLimite').textContent = `Seu plano: até ${plano().processosMonitorados} processo(s) monitorado(s).`;
+  renderPlanos();
+}
+function renderPlanos() {
+  const wpp = (p) => `https://wa.me/${so(C.whatsappVendas)}?text=${encodeURIComponent('Quero contratar o plano ' + p + ' do ' + C.nomeProduto)}`;
+  $('#planos').innerHTML = Object.entries(C.planos).map(([id, p]) => `
+    <div class="card pl ${id === 'pro' ? 'top' : ''}">
+      ${id === 'pro' ? '<span class="badge" style="align-self:flex-start">Mais escolhido</span>' : ''}
+      <h3>${esc(p.nome)}</h3><div class="pc">${esc(p.preco)}</div>
+      <ul><li>Período de até <b>${p.diasMax} dias</b> por pesquisa</li><li>Até <b>${p.oabsMax}</b> OAB(s)</li><li>Até <b>${p.partesMax}</b> parte(s) interessada(s)</li><li><b>${p.processosMonitorados}</b> processo(s) monitorado(s) no DataJud</li><li>Exportação Excel</li></ul>
+      ${id === planoId ? '<button class="btn btn-sec" disabled>Plano atual</button>' : id === 'gratuito' ? '' : `<a class="btn btn-pri" style="text-align:center;text-decoration:none" href="${wpp(p.nome)}" target="_blank" rel="noopener">Contratar pelo WhatsApp</a>`}
+    </div>`).join('');
+}
+$('#btnAtivar').onclick = () => {
+  const id = C.codigosAtivacao[$('#codigo').value.trim().toUpperCase()];
+  if (!id) { $('#ativarMsg').textContent = 'Código inválido.'; return; }
+  planoId = id; LS.set('plano', id); aplicarPlano(); $('#ativarMsg').textContent = 'Plano ativado!'; toast('Plano ' + plano().nome + ' ativado');
+};
+
+// ---------- Abas ----------
+function abrirAba(t) {
+  document.querySelectorAll('.tab').forEach((s) => (s.hidden = s.id !== 'tab-' + t));
+  document.querySelectorAll('.nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
+}
+document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => abrirAba(b.dataset.tab)));
+window.addEventListener('hashchange', () => abrirAba((location.hash || '#pesquisa').slice(1)));
+
+// ---------- OAB ----------
+function parseOab(txt) {
+  const t = txt.toUpperCase().replace(/[\s.\-]/g, '');
+  let m = t.match(/^([A-Z]{2})(\d+[A-Z]?)$/) || null;
+  if (m) return { uf: m[1], num: m[2] };
+  m = t.match(/^(\d+[A-Z]?)\/?([A-Z]{2})$/);
+  if (m) return { uf: m[2], num: m[1] };
+  return null;
+}
+
+// ---------- Pesquisa ----------
+let resultados = [];
+let filtroTrib = '';
+let ocultarLidas = false;
+const lidas = new Set(LS.get('lidas', []));
+
+function carregarPerfil() {
+  const p = LS.get('perfil', null);
+  const hoje = new Date(); const ontem = new Date(Date.now() - 86400000);
+  $('#dIni').value = iso(ontem); $('#dFim').value = iso(hoje);
+  if (!p) return;
+  for (const k of ['oabs', 'nomeAdv', 'partes', 'destaques', 'ignorados', 'tribunal']) if (p[k] != null) $('#' + k).value = p[k];
+}
+$('#btnSalvar').onclick = () => {
+  const p = {}; for (const k of ['oabs', 'nomeAdv', 'partes', 'destaques', 'ignorados', 'tribunal']) p[k] = $('#' + k).value;
+  LS.set('perfil', p); toast('Perfil salvo neste navegador');
+};
+
+async function chamarDjen(params) {
+  const r = await fetch('/api/djen?' + new URLSearchParams(params));
+  const j = await r.json().catch(() => ({ erro: 'Resposta inválida do servidor' }));
+  if (!r.ok) throw new Error(j.erro || 'Falha na consulta');
+  return j;
+}
+
+$('#formBusca').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const ini = $('#dIni').value, fim = $('#dFim').value;
+  const dias = Math.round((new Date(fim) - new Date(ini)) / 86400000) + 1;
+  if (dias < 1) return toast('Data fim anterior à data início');
+  if (dias > plano().diasMax) return toast(`Seu plano permite até ${plano().diasMax} dia(s) por pesquisa`);
+  const oabsTxt = linhas('#oabs'), partes = linhas('#partes'), destaques = linhas('#destaques');
+  if (oabsTxt.length > plano().oabsMax) return toast(`Seu plano permite até ${plano().oabsMax} OAB(s)`);
+  if (partes.length > plano().partesMax) return toast(`Seu plano permite até ${plano().partesMax} parte(s)`);
+  const oabs = []; const invalidas = [];
+  oabsTxt.forEach((o) => { const p = parseOab(o); p ? oabs.push(p) : invalidas.push(o); });
+  if (invalidas.length) return toast('OAB em formato não reconhecido: ' + invalidas.join(', '));
+  const nome = $('#nomeAdv').value.trim();
+  if (!oabs.length && !nome && !partes.length && !destaques.length) return toast('Informe OAB, advogado, parte ou processo');
+
+  const base = { dataDisponibilizacaoInicio: ini, dataDisponibilizacaoFim: fim };
+  if ($('#tribunal').value) base.siglaTribunal = $('#tribunal').value;
+  const consultas = [
+    ...oabs.map((o) => ({ rot: `OAB ${o.num}/${o.uf}`, p: { ...base, numeroOab: o.num, ufOab: o.uf } })),
+    ...(nome ? [{ rot: 'Advogado ' + nome, p: { ...base, nomeAdvogado: nome } }] : []),
+    ...partes.map((n) => ({ rot: 'Parte ' + n, p: { ...base, nomeParte: n } })),
+    ...destaques.map((n) => ({ rot: 'Processo ' + n, p: { ...base, numeroProcesso: so(n) } })),
+  ];
+
+  $('#btnBuscar').disabled = true; $('#erros').innerHTML = '';
+  $('#lista').innerHTML = `<div class="load"><div class="spin"></div>Consultando DJEN (${consultas.length} consulta(s))…</div>`;
+  const mapa = new Map(); const erros = [];
+  for (const c of consultas) {
+    try {
+      const r = await chamarDjen(c.p);
+      r.itens.forEach((it) => { const k = it.hash || it.id || it.processoLimpo + it.dataDisponibilizacao + it.texto.slice(0, 40); if (!mapa.has(k)) mapa.set(k, { ...it, _k: String(k), origem: c.rot }); });
+      if (r.truncado) erros.push(`${c.rot}: resultado parcial (muitas comunicações). Reduza o período.`);
+    } catch (e) { erros.push(`${c.rot}: ${e.message}`); }
+  }
+  const ign = new Set(linhas('#ignorados').map(so));
+  const dst = new Set(destaques.map(so));
+  resultados = [...mapa.values()].filter((i) => !ign.has(i.processoLimpo)).map((i) => ({ ...i, destaque: dst.has(i.processoLimpo) }))
+    .sort((a, b) => (b.destaque - a.destaque) || String(b.dataDisponibilizacao).localeCompare(String(a.dataDisponibilizacao)));
+  $('#erros').innerHTML = erros.map((e) => `<div class="erro">⚠ ${esc(e)}</div>`).join('');
+  filtroTrib = ''; $('#btnBuscar').disabled = false; render();
+  toast(`${resultados.length} intimação(ões) encontrada(s)`);
+};
+
+function filtrados() {
+  const q = $('#filtro').value.toLowerCase().trim();
+  return resultados.filter((i) => (!filtroTrib || i.tribunal === filtroTrib) && (!ocultarLidas || !lidas.has(i._k)) &&
+    (!q || [i.processo, i.orgao, i.classe, i.texto, i.destinatarios.join(' '), i.tipoComunicacao].join(' ').toLowerCase().includes(q)));
+}
+
+function render() {
+  const procs = new Set(resultados.map((i) => i.processoLimpo));
+  const tribs = [...new Set(resultados.map((i) => i.tribunal))].sort();
+  $('#kTotal').textContent = resultados.length; $('#kProc').textContent = procs.size;
+  $('#kTrib').textContent = tribs.length; $('#kDest').textContent = resultados.filter((i) => i.destaque).length;
+  $('#chips').innerHTML = tribs.length > 1 ? [`<span class="chip ${!filtroTrib ? 'on' : ''}" data-t="">Todos</span>`, ...tribs.map((t) => `<span class="chip ${filtroTrib === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)} · ${resultados.filter((i) => i.tribunal === t).length}</span>`)].join('') : '';
+  document.querySelectorAll('.chip').forEach((c) => (c.onclick = () => { filtroTrib = c.dataset.t; render(); }));
+  const lst = filtrados();
+  if (!lst.length) { $('#lista').innerHTML = `<div class="vazio">${resultados.length ? 'Nenhum resultado para o filtro.' : 'Nenhuma intimação no período.'}</div>`; return; }
+  $('#lista').innerHTML = lst.map((i, n) => `
+    <div class="it ${i.destaque ? 'dest' : ''} ${lidas.has(i._k) ? 'lida' : ''}" data-k="${esc(i._k)}">
+      <div class="it-h">
+        <input type="checkbox" title="Marcar como lida" ${lidas.has(i._k) ? 'checked' : ''}>
+        <span class="dt">${fmtData(i.dataDisponibilizacao)}</span>
+        <span class="tr">${esc(i.tribunal)}</span>
+        <div class="pr"><b>${esc(i.processo)}</b>${i.destaque ? ' ⭐' : ''}<div>${esc(i.classe)} · ${esc(i.orgao)}</div><div>${esc(i.destinatarios.join(' · '))}</div></div>
+        <span class="tp">${esc(i.tipoComunicacao || i.tipoDocumento)}</span>
+      </div>
+      <div class="it-b">
+        <div class="meta"><span>Documento: ${esc(i.tipoDocumento || '—')}</span><span>Advogados: ${esc(i.advogados.join('; ') || '—')}</span><span>Encontrado por: ${esc(i.origem)}</span>${i.link ? `<a href="${esc(i.link)}" target="_blank" rel="noopener">Abrir documento ↗</a>` : ''}</div>
+        <div class="tx">${esc(i.texto.replace(/<[^>]+>/g, ' ').replace(/\s{3,}/g, '\n\n'))}</div>
+      </div>
+    </div>`).join('');
+  document.querySelectorAll('.it').forEach((el) => {
+    const k = el.dataset.k;
+    el.querySelector('.it-h').onclick = (e) => { if (e.target.tagName !== 'INPUT') el.classList.toggle('open'); };
+    el.querySelector('input').onchange = (e) => { e.target.checked ? lidas.add(k) : lidas.delete(k); LS.set('lidas', [...lidas].slice(-5000)); el.classList.toggle('lida', e.target.checked); };
+  });
+}
+$('#filtro').oninput = render;
+$('#btnOcultar').onclick = (e) => { ocultarLidas = !ocultarLidas; e.target.textContent = ocultarLidas ? 'Mostrar lidas' : 'Ocultar lidas'; render(); };
+
+// ---------- Excel ----------
+function baixarXlsx(wb, nome) {
+  try { XLSX.writeFile(wb, nome); }
+  catch { toast('Não foi possível baixar aqui. Abra o site direto no navegador.'); }
+}
+function larguras(ws, cols) { ws['!cols'] = cols.map((w) => ({ wch: w })); }
+$('#btnExcel').onclick = () => {
+  if (!resultados.length) return toast('Faça uma pesquisa primeiro');
+  const lst = filtrados();
+  const linhasX = lst.map((i) => ({
+    'Destaque': i.destaque ? 'SIM' : '', 'Data disponibilização': fmtData(i.dataDisponibilizacao), 'Tribunal': i.tribunal,
+    'Processo': i.processo, 'Classe': i.classe, 'Órgão': i.orgao, 'Tipo comunicação': i.tipoComunicacao, 'Tipo documento': i.tipoDocumento,
+    'Partes / destinatários': i.destinatarios.join('; '), 'Advogados': i.advogados.join('; '),
+    'Teor (resumo)': i.texto.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 1500), 'Link': i.link,
+    'Prazo final (conferir)': '', 'Responsável': '', 'Status': lidas.has(i._k) ? 'Lida' : 'Pendente', 'Encontrado por': i.origem,
+  }));
+  const ws = XLSX.utils.json_to_sheet(linhasX);
+  larguras(ws, [9, 13, 9, 27, 24, 30, 16, 16, 40, 40, 80, 40, 16, 16, 11, 22]);
+  ws['!autofilter'] = { ref: ws['!ref'] };
+  const res = {}; lst.forEach((i) => (res[i.tribunal] = (res[i.tribunal] || 0) + 1));
+  const ws2 = XLSX.utils.json_to_sheet([
+    { Item: 'Período', Valor: `${fmtData($('#dIni').value)} a ${fmtData($('#dFim').value)}` },
+    { Item: 'Gerado em', Valor: new Date().toLocaleString('pt-BR') },
+    { Item: 'Total de intimações', Valor: lst.length },
+    { Item: 'Processos distintos', Valor: new Set(lst.map((i) => i.processoLimpo)).size },
+    ...Object.entries(res).map(([t, n]) => ({ Item: 'Tribunal ' + t, Valor: n })),
+    { Item: 'Aviso', Valor: 'Conferir cada intimação no DJEN oficial (comunica.pje.jus.br) antes de lançar prazo.' },
+  ]);
+  larguras(ws2, [24, 80]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Intimações'); XLSX.utils.book_append_sheet(wb, ws2, 'Resumo');
+  baixarXlsx(wb, `intimacoes_${$('#dIni').value}_a_${$('#dFim').value}.xlsx`);
+};
+
+// ---------- Monitor (DataJud) ----------
+let monit = LS.get('monitorados', []);
+function salvarMonit() { LS.set('monitorados', monit); }
+function renderMonit() {
+  if (!monit.length) { $('#mLista').innerHTML = '<div class="card vazio">Nenhum processo monitorado ainda.</div>'; return; }
+  $('#mLista').innerHTML = monit.map((m, n) => {
+    const r = m.dados && m.dados[0];
+    const ult = r && r.movimentos[0];
+    const novo = ult && m.vistoAte && ult.data > m.vistoAte;
+    return `<div class="card proc">
+      <div class="proc-h"><b>${esc(m.numero)}</b><span class="tr">${esc(m.tribunal.toUpperCase())}</span>${novo ? '<span class="badge">NOVO</span>' : ''}<span class="apelido">${esc(m.apelido)}</span><span class="sp"></span>
+        <button class="btn btn-sec btn-sm" data-at="${n}">↻</button><button class="btn btn-sec btn-sm" data-rm="${n}">Remover</button></div>
+      ${m.erro ? `<div class="erro" style="margin-top:10px">⚠ ${esc(m.erro)}</div>` : ''}
+      ${r ? `<div class="sub">${esc(r.classe)} · ${esc(r.orgao)} · ${esc(r.grau)} · atualizado no DataJud em ${fmtData(r.ultimaAtualizacao)}</div>
+        <ul class="movs">${r.movimentos.slice(0, 6).map((x) => `<li><span>${fmtData(x.data)}</span>${esc(x.nome)}</li>`).join('')}</ul>` : m.dados ? '<div class="sub">Não encontrado no DataJud (pode ser sigiloso, de outro tribunal ou ainda não indexado).</div>' : '<div class="sub">Clique em ↻ para consultar.</div>'}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { monit.splice(+b.dataset.rm, 1); salvarMonit(); renderMonit(); }));
+  document.querySelectorAll('[data-at]').forEach((b) => (b.onclick = () => atualizar(+b.dataset.at)));
+}
+async function atualizar(n) {
+  const m = monit[n]; m.erro = null;
+  try {
+    const r = await fetch(`/api/datajud?numeroProcesso=${so(m.numero)}&tribunal=${m.tribunal}`);
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.erro || 'Falha');
+    if (m.dados && m.dados[0] && m.dados[0].movimentos[0]) m.vistoAte = m.dados[0].movimentos[0].data;
+    m.dados = j.resultados; m.consultadoEm = new Date().toISOString();
+  } catch (e) { m.erro = e.message; }
+  salvarMonit(); renderMonit();
+}
+$('#mAdd').onclick = () => {
+  const numero = $('#mNum').value.trim();
+  if (so(numero).length !== 20) return toast('Número CNJ deve ter 20 dígitos');
+  if (monit.length >= plano().processosMonitorados) return toast('Limite do seu plano atingido');
+  if (monit.some((m) => so(m.numero) === so(numero))) return toast('Processo já monitorado');
+  monit.push({ numero, tribunal: $('#mTrib').value, apelido: $('#mApelido').value.trim(), dados: null });
+  salvarMonit(); $('#mNum').value = ''; $('#mApelido').value = ''; renderMonit(); atualizar(monit.length - 1);
+};
+$('#mAtualizar').onclick = async () => { for (let i = 0; i < monit.length; i++) await atualizar(i); toast('Processos atualizados'); };
+$('#mExcel').onclick = () => {
+  if (!monit.length) return toast('Nenhum processo monitorado');
+  const rows = [];
+  monit.forEach((m) => { const r = m.dados && m.dados[0];
+    if (!r) rows.push({ Processo: m.numero, Tribunal: m.tribunal.toUpperCase(), Apelido: m.apelido, 'Data movimento': '', Movimento: m.erro || 'Sem dados' });
+    else r.movimentos.forEach((x) => rows.push({ Processo: m.numero, Tribunal: m.tribunal.toUpperCase(), Apelido: m.apelido, Classe: r.classe, 'Órgão': r.orgao, 'Data movimento': fmtData(x.data), Movimento: x.nome }));
+  });
+  const ws = XLSX.utils.json_to_sheet(rows); larguras(ws, [27, 9, 30, 24, 30, 14, 60]); ws['!autofilter'] = { ref: ws['!ref'] };
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Movimentações');
+  baixarXlsx(wb, `movimentacoes_${iso(new Date())}.xlsx`);
+};
+
+// ---------- Início ----------
+document.title = C.nomeProduto + ' — monitoramento DJEN e DataJud';
+$('#nomeProduto').textContent = C.nomeProduto;
+$('#rodapeContato').textContent = 'Suporte: ' + C.emailSuporte;
+carregarPerfil(); aplicarPlano(); renderMonit();
+abrirAba((location.hash || '#pesquisa').slice(1).replace(/[^a-z]/g, '') || 'pesquisa');
+</script>
+</body>
+</html>
